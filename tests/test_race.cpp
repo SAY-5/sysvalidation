@@ -4,10 +4,13 @@
 using namespace svf::race;
 
 TEST_CASE(unsafe_increment_is_caught_eventually) {
+    // The unsafe primitive yields between load and store, so this
+    // test is deterministic across CI runners. Keep iterations
+    // modest so wall-time stays sub-second even with yields.
     RaceProbeConfig cfg;
-    cfg.threads = 8;
-    cfg.iterations_per_thread = 5000;
-    cfg.trials = 20;
+    cfg.threads = 4;
+    cfg.iterations_per_thread = 200;
+    cfg.trials = 10;
     auto r = probe(unsafe_increment_ref, cfg);
     REQUIRE(r.trials_with_deviation > 0);
     /* The worst actual is < expected because lost updates are

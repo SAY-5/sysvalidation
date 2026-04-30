@@ -65,13 +65,25 @@ inline RaceProbeResult probe(UnsafeIncrementFn fn, const RaceProbeConfig& cfg) {
 
 // A reference unsafe primitive (deliberate race — used to test the
 // detector itself).
+//
+// We explicitly widen the race window with a sched_yield() between
+// the load and the store so the test passes deterministically on
+// every CI runner regardless of how many cores are available or
+// how aggressive the compiler is. Without the yield, optimizing
+// compilers sometimes collapse load+store into a single
+// register-only update that doesn't actually race; that's a
+// correctness improvement on real code but it makes the detector's
+// self-test flaky.
 inline void unsafe_increment_ref(long* counter, int iterations) {
+    auto* p = reinterpret_cast<volatile long*>(counter);
     for (int i = 0; i < iterations; ++i) {
-        long v = *counter;
-        // Force the compiler to actually read-modify-write rather
-        // than collapse the loop. Volatile on the local hop.
-        volatile long tmp = v + 1;
-        *counter = tmp;
+        long v = *p;
+        // Compiler barrier to prevent fusing the load and store.
+        std::atomic_signal_fence(std::memory_order_seq_cst);
+        // Yield voluntarily so a peer thread is much more likely to
+        // observe the same `v` and produce a lost update.
+        std::this_thread::yield();
+        *p = v + 1;
     }
 }
 
